@@ -138,38 +138,78 @@ const LEAD_COLUMNS = [
 
 // ─── Format Row Handlers ──────────────────────────────────────────────────────
 
-const formatPGRow = (doc) => ({
-  id: doc._id ? doc._id.toString() : '',
-  name: doc.name || '',
-  ownerName: doc.owner ? doc.owner.name : 'N/A',
-  ownerEmail: doc.owner ? doc.owner.email : 'N/A',
-  ownerPhone: doc.owner ? doc.owner.phone : 'N/A',
-  propertyType: doc.propertyType || '',
-  gender: doc.gender || '',
-  city: doc.city || '',
-  area: doc.area || '',
-  address: doc.address || '',
-  mapsLink: doc.mapsLink || '',
-  landmark: doc.landmark || '',
-  rentSingle: doc.rent?.single ?? '',
-  rentDouble: doc.rent?.double ?? '',
-  rentTriple: doc.rent?.triple ?? '',
-  securityDeposit: doc.securityDeposit ?? '',
-  food: doc.food || '',
-  ac: doc.ac ? 'Yes' : 'No',
-  totalBeds: doc.totalBeds ?? '',
-  availableBeds: doc.availableBeds ?? '',
-  facilities: Array.isArray(doc.facilities) ? doc.facilities.join(', ') : '',
-  isVerified: doc.isVerified ? 'Yes' : 'No',
-  status: doc.status || '',
-  views: doc.views || 0,
-  inquiries: doc.inquiries || 0,
-  contactPhone: doc.contactPhone || '',
-  createdAt: doc.createdAt ? new Date(doc.createdAt).toISOString().replace('T', ' ').slice(0, 19) : '',
-  roomConfigs: Array.isArray(doc.roomConfigs)
-    ? doc.roomConfigs.map(r => `${r.shareType || ''}: ₹${r.rent || 0} (${r.availableBeds || 0}/${r.totalBeds || 0} beds)`).join(' | ')
-    : '',
-});
+const formatPGRow = (doc) => {
+  const pgDetails = doc.pgDetails || {};
+  const roomConfigs =
+    Array.isArray(pgDetails.roomConfigs) && pgDetails.roomConfigs.length
+      ? pgDetails.roomConfigs
+      : Array.isArray(doc.roomConfigs)
+        ? doc.roomConfigs
+        : [];
+  const owner = doc.owner && typeof doc.owner === 'object' ? doc.owner : null;
+  const rentFor = (shareType) =>
+    roomConfigs.find((room) => room.shareType === shareType)?.rent ??
+    doc.rent?.[shareType] ??
+    '';
+  const bedCount = (field, legacyField) =>
+    roomConfigs.length
+      ? roomConfigs.reduce(
+          (total, room) => total + (Number(room[field]) || 0),
+          0,
+        )
+      : doc[legacyField] ?? '';
+  const coordinates = doc.location?.coordinates;
+  const latitude = doc.latitude || coordinates?.[1];
+  const longitude = doc.longitude || coordinates?.[0];
+  const mapsLink =
+    doc.mapsLink ||
+    (latitude && longitude
+      ? `https://www.google.com/maps?q=${latitude},${longitude}`
+      : '');
+  const amenities = Array.isArray(doc.amenities)
+    ? doc.amenities
+    : Array.isArray(doc.facilities)
+      ? doc.facilities
+      : [];
+
+  return {
+    id: doc._id ? doc._id.toString() : '',
+    name: doc.title || doc.name || '',
+    ownerName: owner?.name || 'N/A',
+    ownerEmail: owner?.email || 'N/A',
+    ownerPhone: owner?.phone || 'N/A',
+    propertyType: pgDetails.propertySubtype || doc.propertyType || '',
+    gender: pgDetails.gender || doc.gender || '',
+    city: doc.city || '',
+    area: doc.area || '',
+    address: doc.fullAddress || doc.address || '',
+    mapsLink,
+    landmark: doc.landmark || '',
+    rentSingle: rentFor('single'),
+    rentDouble: rentFor('double'),
+    rentTriple: rentFor('triple'),
+    securityDeposit: doc.pricing?.securityDeposit ?? doc.securityDeposit ?? '',
+    food: pgDetails.food ?? doc.food ?? '',
+    ac: (pgDetails.ac ?? doc.ac) ? 'Yes' : 'No',
+    totalBeds: bedCount('totalBeds', 'totalBeds'),
+    availableBeds: bedCount('availableBeds', 'availableBeds'),
+    facilities: amenities.join(', '),
+    isVerified: doc.isVerified ? 'Yes' : 'No',
+    status: doc.status || '',
+    views: doc.views || 0,
+    inquiries: doc.inquiries || 0,
+    contactPhone: doc.contactPhone || '',
+    createdAt: doc.createdAt
+      ? new Date(doc.createdAt).toISOString().replace('T', ' ').slice(0, 19)
+      : '',
+    roomConfigs: roomConfigs
+      .map(
+        (room) =>
+          `${room.shareType || ''}: ₹${room.rent || 0} (${room.availableBeds || 0}/${room.totalBeds || 0} beds)`,
+      )
+      .join(' | '),
+  };
+};
 
 const formatUserRow = (doc) => ({
   id: doc._id ? doc._id.toString() : '',
@@ -303,6 +343,7 @@ const generatePGExcelStream = async (writeStream, query, onProgress) => {
 module.exports = {
   parseExportFilters,
   styleHeaderRow,
+  formatPGRow,
   generateExcelStream,
   generatePGExcelStream,
 };
